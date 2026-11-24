@@ -172,7 +172,7 @@ Relationships and behavior:
 - Express session data is stored in the `user_sessions` table. `connect-pg-simple` creates this table when the server starts, so it is intentionally not part of the SQL above.
 - Phone numbers are stored in canonical `+63...` format. Before upgrading an existing database, back it up and check whether national and international forms collide:
 
-  ```sql
+  ```SQL
   WITH normalized AS (
       SELECT CASE
           WHEN phone_number ~ '^09[0-9]{9}$'
