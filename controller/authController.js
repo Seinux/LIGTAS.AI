@@ -2,9 +2,122 @@ const pool = require('../config/database')
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const phoneVerificationModel = require('../model/PhoneVerification');
+const passwordResetModel = require('../model/PasswordReset');
 const userModel = require('../model/User');
-const smsService = require('../services/smsService');
+const otpDeliveryService = require('../services/otpDeliveryService');
+const brevoService = require('../services/brevoService');
 const { normalizePhilippineMobileNumber } = require('../utils/phoneNumber');
+
+const deliverAndRecordOTP = async (user, otp) => {
+    const deliveryChannel = await otpDeliveryService.sendVerificationCode(
+        user.phone_number,
+        user.email,
+        otp
+    );
+
+    await phoneVerificationModel.setDeliveryChannel(user.id, deliveryChannel);
+    return deliveryChannel;
+};
+
+const getDeliveryMessage = (deliveryChannel) => (
+    deliveryChannel === 'email'
+        ? 'SMS could not be sent. The verification code was emailed to you.'
+        : 'Verification code sent. Enter it to verify your account.'
+);
+
+const requestPasswordReset = async (req, res) => {
+    const email = req.body?.email;
+
+    if (typeof email !== 'string'
+        || !email.trim()
+        || email.trim().length > 254
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return res.status(400).json({
+            message: 'Enter a valid email address.'
+        });
+    }
+
+    const responseMessage =
+        'If an account exists for that email, a password reset link will be sent.';
+
+    try {
+        const user = await userModel.findByEmail(email.trim().toLowerCase());
+
+        if (user) {
+            const token = crypto.randomBytes(32).toString('hex');
+            const tokenHash = crypto
+                .createHash('sha256')
+                .update(token)
+                .digest('hex');
+            const resetRequest = await passwordResetModel.createOrReplace(
+                user.id,
+                tokenHash
+            );
+
+            if (resetRequest) {
+                try {
+                    await brevoService.sendPasswordResetEmail(user.email, token);
+                } catch (error) {
+                    console.error('Password reset email delivery error:', error);
+                }
+            }
+        }
+
+        return res.status(200).json({ message: responseMessage });
+    } catch (error) {
+        console.error('Password reset request error:', error);
+
+        return res.status(500).json({
+            message: 'Unable to process the password reset request right now.'
+        });
+    }
+};
+
+const resetPassword = async (req, res) => {
+    const { token, password } = req.body || {};
+
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+        return res.status(400).json({
+            message: 'This password reset link is invalid or has expired.'
+        });
+    }
+
+    if (typeof password !== 'string'
+        || password.length < 8
+        || password.length > 72) {
+        return res.status(400).json({
+            message: 'Password must be between 8 and 72 characters.'
+        });
+    }
+
+    try {
+        const tokenHash = crypto
+            .createHash('sha256')
+            .update(token)
+            .digest('hex');
+        const passwordHash = await bcrypt.hash(password, 12);
+        const wasReset = await passwordResetModel.resetPassword(
+            tokenHash,
+            passwordHash
+        );
+
+        if (!wasReset) {
+            return res.status(400).json({
+                message: 'This password reset link is invalid or has expired.'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Password reset successfully. You can now sign in.'
+        });
+    } catch (error) {
+        console.error('Password reset error:', error);
+
+        return res.status(500).json({
+            message: 'Unable to reset the password right now.'
+        });
+    }
+};
 
 const register = async (req, res) => {
     let client;
@@ -52,6 +165,7 @@ const register = async (req, res) => {
                 && existingPhone
                 && String(existingEmail.id) === String(existingPhone.id)
                 && !existingEmail.phone_verified
+                && !existingEmail.email_verified
                 && await bcrypt.compare(password, existingEmail.password);
 
             if (!sameUnverifiedAccount) {
@@ -70,6 +184,7 @@ const register = async (req, res) => {
 
             const pendingOTP =
                 await phoneVerificationModel.findOTPByUserId(existingEmail.id);
+            let deliveryChannel;
 
             if (!pendingOTP) {
                 const otp = crypto.randomInt(100000, 1000000).toString();
@@ -80,12 +195,12 @@ const register = async (req, res) => {
                 );
 
                 try {
-                    await smsService.sendVerificationCode(
-                        normalizedPhoneNumber,
+                    deliveryChannel = await deliverAndRecordOTP(
+                        existingEmail,
                         otp
                     );
                 } catch (error) {
-                    console.error('OTP recovery delivery error:', error.message);
+                    console.error('OTP recovery delivery error:', error);
 
                     return res.status(502).json({
                         message: 'Account is ready for verification, but the code could not be sent. Please try resending it.'
@@ -94,7 +209,9 @@ const register = async (req, res) => {
             }
 
             return res.status(200).json({
-                message: 'Account is awaiting phone verification.',
+                message: deliveryChannel
+                    ? getDeliveryMessage(deliveryChannel)
+                    : 'Account is awaiting verification. Request a new code if needed.',
                 user: {
                     id: existingEmail.id,
                     username: existingEmail.username,
@@ -141,18 +258,19 @@ const register = async (req, res) => {
             });
         });
 
+        let deliveryChannel;
         try {
-            await smsService.sendVerificationCode(normalizedPhoneNumber, otp);
+            deliveryChannel = await deliverAndRecordOTP(user, otp);
         } catch (error) {
-            console.error('OTP delivery error:', error.message);
+            console.error('OTP delivery error:', error);
 
             return res.status(502).json({
-                message: 'Account created, but the verification code could not be sent. Please try resending it.'
+                message: 'Account created, but neither SMS nor email could deliver the verification code. Check the server configuration and try resending.'
             });
         }
 
         return res.status(201).json({
-            message: 'Account created successfully.',
+            message: getDeliveryMessage(deliveryChannel),
             user
         });
 
@@ -193,7 +311,7 @@ const verifyOTP = async (req, res) => {
         // Check pending verification session
         if (!userId) {
             return res.status(401).json({
-                message: 'No pending phone verification session found.'
+                message: 'No pending verification session found.'
             });
         }
 
@@ -278,13 +396,17 @@ const verifyOTP = async (req, res) => {
             });
         }
 
-        // Mark user's phone number as verified
+        const verificationColumn =
+            verification.delivery_channel === 'email'
+                ? 'email_verified'
+                : 'phone_verified';
         const userResult = await client.query(
             `UPDATE users
-             SET phone_verified = TRUE,
+             SET ${verificationColumn} = TRUE,
                  updated_at = NOW()
              WHERE id = $1
-             RETURNING id, username, email, phone_number, phone_verified`,
+             RETURNING id, username, email, phone_number,
+                       phone_verified, email_verified`,
             [userId]
         );
 
@@ -318,7 +440,9 @@ const verifyOTP = async (req, res) => {
         });
 
         return res.status(200).json({
-            message: 'Phone number verified successfully.',
+            message: verification.delivery_channel === 'email'
+                ? 'Email verified successfully.'
+                : 'Phone number verified successfully.',
             user: userResult.rows[0]
         });
 
@@ -350,7 +474,7 @@ const resendOTP = async (req, res) => {
 
         if (!userId) {
             return res.status(401).json({
-                message: 'No pending phone verification session found.'
+                    message: 'No pending verification session found.'
             });
         }
 
@@ -363,9 +487,9 @@ const resendOTP = async (req, res) => {
             });
         }
 
-        if (user.phone_verified) {
+        if (user.phone_verified || user.email_verified) {
             return res.status(400).json({
-                message: 'Phone number is already verified.'
+                message: 'The account is already verified.'
             });
         }
 
@@ -413,18 +537,18 @@ const resendOTP = async (req, res) => {
         }
 
         try {
-            await smsService.sendVerificationCode(user.phone_number, otp);
+            const deliveryChannel = await deliverAndRecordOTP(user, otp);
+
+            return res.status(200).json({
+                message: getDeliveryMessage(deliveryChannel)
+            });
         } catch (error) {
-            console.error('OTP resend delivery error:', error.message);
+            console.error('OTP resend delivery error:', error);
 
             return res.status(502).json({
-                message: 'The verification code could not be sent. Please try again later.'
+                message: 'Neither SMS nor email could deliver the verification code. Check the server configuration and try again.'
             });
         }
-
-        return res.status(200).json({
-            message: 'A new OTP has been generated.'
-        });
 
     } catch (error) {
         console.error('Resend OTP error:', error);
@@ -475,10 +599,10 @@ const login = async (req, res) => {
             });
         }
 
-        // Check phone verification
-        if (!user.phone_verified) {
+        // Check account verification
+        if (!user.phone_verified && !user.email_verified) {
             return res.status(403).json({
-                message: 'Please verify your phone number before logging in.'
+                message: 'Please verify your phone number or email before logging in.'
             });
         }
 
@@ -576,6 +700,8 @@ module.exports = {
     register,
     verifyOTP,
     resendOTP,
+    requestPasswordReset,
+    resetPassword,
     login,
     getCurrentUser,
     logout

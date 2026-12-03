@@ -82,6 +82,21 @@
     border-color: #8b9ba9;
 }
 
+.forgot-password-link {
+    margin: -8px 0 18px;
+    text-align: right;
+    font-size: 13px;
+}
+
+.forgot-password-link a {
+    color: #e5e9ed;
+    text-decoration: none;
+}
+
+.forgot-password-link a:hover {
+    text-decoration: underline;
+}
+
 button {
     width: 100%;
     padding: 14px;

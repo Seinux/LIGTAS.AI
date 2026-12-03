@@ -9,6 +9,7 @@ const findByEmail = async (email) => {
             email,
             phone_number,
             phone_verified,
+            email_verified,
             password
         FROM users
         WHERE LOWER(email) = LOWER($1)
@@ -33,7 +34,8 @@ const findByPhone = async (phoneNumber) => {
 
 const findById = async (id) => {
     const query = `
-        SELECT id, username, email, phone_number, phone_verified, created_at
+        SELECT id, username, email, phone_number, phone_verified,
+               email_verified, created_at
         FROM users
         WHERE id = $1
     `;

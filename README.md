@@ -1,6 +1,6 @@
 # LIGTAS.AI
 
-LIGTAS.AI is an Express application with a browser-based authentication flow. Users can register, verify a Philippine mobile number with a one-time password (OTP), log in, and access a protected dashboard. PostgreSQL stores users, pending phone verifications, and server-side sessions.
+LIGTAS.AI is an Express application with a browser-based authentication flow. Users can register, verify a Philippine mobile number by SMS or fall back to email OTP, log in, and access a protected dashboard. PostgreSQL stores users, pending verifications, and server-side sessions.
 
 ## Prerequisites
 
@@ -55,9 +55,20 @@ On Windows, the PostgreSQL installer from [postgresql.org](https://www.postgresq
    DB_USER=postgres
    DB_PASSWORD=your_postgres_password
    OTP_DELIVERY_MODE=console
-   # For live SMS, use OTP_DELIVERY_MODE=semaphore and configure:
-   # SEMAPHORE_API_KEY=your_semaphore_api_key
-   # SEMAPHORE_SENDER_NAME=your_approved_sender_name
+   # For TextBee SMS, use OTP_DELIVERY_MODE=textbee and configure:
+   # TEXTBEE_API_KEY=your_textbee_api_key
+   # TEXTBEE_DEVICE_ID=your_textbee_device_id
+   # Configure SMTP for email fallback:
+   # SMTP_HOST=smtp.example.com
+   # SMTP_PORT=587
+   # SMTP_USER=your_smtp_username
+   # SMTP_PASSWORD=your_smtp_password
+   # SMTP_FROM=your_verified_sender@example.com
+   # Password reset email via Brevo:
+   # APP_BASE_URL=http://localhost:3000
+   # BREVO_API_KEY=your_brevo_api_key
+   # BREVO_SENDER_EMAIL=your_verified_sender@example.com
+   # BREVO_SENDER_NAME=LIGTAS.AI
    ```
 
    Replace the session secret and database password with your own values. `SESSION_SECRET` must be at least 32 characters; you can generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep `.env` private; it is ignored by Git. Do not reuse the example secret in a deployed environment.
@@ -84,6 +95,7 @@ CREATE TABLE users (
     phone_number VARCHAR(20) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL,
     phone_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -99,7 +111,17 @@ CREATE TABLE phone_verifications (
     expires_at TIMESTAMPTZ NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     resend_count INTEGER NOT NULL DEFAULT 0 CHECK (resend_count >= 0),
-    last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    delivery_channel VARCHAR(10) NOT NULL DEFAULT 'phone'
+        CHECK (delivery_channel IN ('phone', 'email'))
+);
+
+CREATE TABLE password_reset_tokens (
+    user_id BIGINT PRIMARY KEY
+        REFERENCES users (id) ON DELETE CASCADE,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE user_location_preferences (
@@ -160,7 +182,7 @@ CREATE INDEX community_reports_coordinates_idx
 
 Relationships and behavior:
 
-- A user may have zero or one pending phone verification. `phone_verifications.user_id` is unique and references `users.id`.
+- A user may have zero or one pending OTP verification. `phone_verifications.user_id` is unique and references `users.id`.
 - Deleting a user also deletes their pending verification.
 - A user may have zero or one default location. `user_location_preferences.user_id` is unique and references `users.id`.
 - A community report belongs to its submitting user. Its optional `location_id` points to the user's saved location and becomes `NULL` if that location is deleted.
@@ -168,7 +190,9 @@ Relationships and behavior:
 - Location and report coordinates are stored as `DOUBLE PRECISION` values and are constrained to valid latitude/longitude ranges.
 - Email is unique without regard to case, and phone numbers are unique.
 - Passwords and OTPs are stored as bcrypt hashes, not plaintext.
+- A verification OTP records whether it was delivered to the phone or email. Phone verification and email verification are tracked separately.
 - OTP records expire after five minutes. The application tracks attempts and resends.
+- Password reset tokens are stored as SHA-256 hashes, expire after 30 minutes, and are deleted after use. A reset request is limited to one email per account per minute.
 - Express session data is stored in the `user_sessions` table. `connect-pg-simple` creates this table when the server starts, so it is intentionally not part of the SQL above.
 - Phone numbers are stored in canonical `+63...` format. Before upgrading an existing database, back it up and check whether national and international forms collide:
 
@@ -195,26 +219,49 @@ Relationships and behavior:
   WHERE phone_number ~ '^09[0-9]{9}$';
   ```
 
+- For an existing database, add the verification fields before deploying this version:
+
+  ```sql
+  ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+
+  ALTER TABLE phone_verifications
+      ADD COLUMN IF NOT EXISTS delivery_channel VARCHAR(10) NOT NULL DEFAULT 'phone'
+          CHECK (delivery_channel IN ('phone', 'email'));
+
+  CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      user_id BIGINT PRIMARY KEY
+          REFERENCES users (id) ON DELETE CASCADE,
+      token_hash CHAR(64) NOT NULL UNIQUE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  ```
+
 ## Development notes
 
 - The dashboard uses a fixed dark color theme so its appearance is consistent in regular and incognito/private browser windows. Keep the theme variables in `public/css/dashboard.css` as the source of truth, and do not add a `prefers-color-scheme` override unless an explicit theme switcher is implemented.
 - The registration validator accepts Philippine numbers in `09XXXXXXXXX` or `+639XXXXXXXXX` format. Usernames must be 3–50 letters, numbers, or underscores; passwords must be 8–72 characters.
 - In development, `OTP_DELIVERY_MODE=console` prints the OTP to the server terminal for local testing only. Console delivery is rejected in production.
-- For actual Philippine SMS, set `OTP_DELIVERY_MODE=semaphore` and configure `SEMAPHORE_API_KEY` (and optionally `SEMAPHORE_SENDER_NAME`) from a Semaphore account. See the [Semaphore API documentation](https://semaphore.co/docs). No permanently free production SMS tier was confirmed; live messages may require account credits. Local console delivery is free but does not send a message to a phone.
+- For TextBee SMS, set `OTP_DELIVERY_MODE=textbee` and configure `TEXTBEE_API_KEY`. TextBee also requires a verified account and an online Android gateway device; `TEXTBEE_DEVICE_ID` is optional when a default device is configured. See the [TextBee send-SMS documentation](https://textbee.dev/docs/sending-sms/sending-sms).
+- When TextBee SMS fails, the app automatically attempts email delivery using SMTP. Configure `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, and optionally `SMTP_PORT` (defaults to `587`) and `SMTP_FROM` (defaults to `SMTP_USER`). Port `465` uses TLS. If email fallback is used, successful OTP verification marks the email verified, not the phone; either verified contact method allows login.
+- Password recovery is available from the login page. Configure `BREVO_API_KEY`, a Brevo-verified `BREVO_SENDER_EMAIL`, and `APP_BASE_URL` to send password reset links through Brevo's transactional email API. In production, `APP_BASE_URL` must be your HTTPS site URL. Password reset requests use non-enumerating responses, are rate limited, and require the one-time link within 30 minutes.
+- TextBee's successful API response means the SMS was queued, not necessarily delivered to the handset. The email fallback runs when the API call fails, not when a queued SMS is later delayed or rejected by a carrier. See TextBee's delivery-status documentation to monitor queued messages.
 - Registration with the same email, phone, and password resumes an existing unverified account. Resend can issue a fresh code after expiration or the five-attempt lockout, subject to the 60-second cooldown and five-resend limit.
 - The server refuses to start if `SESSION_SECRET` is absent or shorter than 32 characters. When running behind a trusted reverse proxy, set `TRUST_PROXY_HOPS` to the number of proxy hops so secure production cookies work as intended; leave it at `0` for local development.
 - The server checks its PostgreSQL connection before listening. If the connection fails, confirm PostgreSQL is running and the `DB_*` values in `.env` match the local database.
-- Run the automated tests with `npm test`. They cover mocked registration, OTP verification/recovery/resend, login gating, phone normalization, and SMS delivery-mode behavior. Full database/session integration still requires a configured PostgreSQL database; live SMS requires a Semaphore account.
+- Run the automated tests with `npm test`. They cover mocked registration, OTP verification/recovery/resend, login gating, password reset tokens and expiry, phone normalization, TextBee delivery, and email fallback. Full database/session integration still requires a configured PostgreSQL database; live messaging requires configured provider accounts.
 
 ### Manual authentication smoke test
 
 With PostgreSQL running, the schema installed, `.env` configured, and the server started:
 
-1. Register using a valid Philippine mobile number and an 8–72 character password. In console mode, find the OTP in the server terminal.
+1. Register using a valid Philippine mobile number, email address, and an 8–72 character password. In console mode, find the OTP in the server terminal.
 2. Try a malformed phone number and a mismatched password confirmation; the browser should reject them. Try registering again with the same unverified account details; it should return to verification rather than creating a duplicate.
 3. Verify using the OTP. Try an incorrect code, then the correct code; after five wrong attempts, resend a fresh code after the cooldown and verify it.
 4. Log in with the verified account, refresh `/dashboard`, then log out. `/auth/me` should require authentication again after logout.
 5. Try logging in before verifying a separate account; it should be rejected. Check duplicate email/phone registration and the resend cooldown/limit.
+6. On the login page, request a password reset for an existing account, use the Brevo link before it expires, and confirm the new password works. Repeat with an unknown email and confirm the response does not disclose account existence.
 
 The smoke test checks the real PostgreSQL and browser/session integration that the automated unit/controller tests do not exercise.
 
@@ -226,13 +273,15 @@ The smoke test checks the real PostgreSQL and browser/session integration that t
 | `config/database.js` | PostgreSQL connection pool |
 | `model/User.js` | User lookup, creation, and phone verification updates |
 | `model/PhoneVerification.js` | Pending OTP persistence and rate/expiry state |
+| `model/PasswordReset.js` | Hashed, expiring password reset token persistence |
 | `model/UserLocation.js` | User default-location persistence |
 | `model/CommunityReport.js` | Community incident report persistence and nearby-report queries |
-| `controller/authController.js` | Registration, login, OTP verification/resend, and logout logic |
+| `controller/authController.js` | Registration, login, OTP verification/resend, password reset, and logout logic |
 | `controller/locationController.js` | Default-location retrieval, save, and delete endpoints |
 | `controller/reportController.js` | Community incident creation and nearby-report endpoints |
 | `controller/dashboardController.js` | Dashboard default-location response |
-| `services/smsService.js` | Development OTP output and Semaphore SMS delivery |
+| `services/smsService.js` | Development OTP output and TextBee SMS delivery |
+| `services/brevoService.js` | Brevo transactional password-reset email |
 | `utils/phoneNumber.js` | Philippine mobile-number validation and normalization |
 | `route/authRoutes.js` | Authentication API routes under `/auth` |
 | `route/locationRoutes.js` | Default-location API routes under `/api/profile/location` |

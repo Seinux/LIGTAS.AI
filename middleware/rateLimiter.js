@@ -45,9 +45,31 @@ const resendOTPLimiter = rateLimit({
     }
 });
 
+const passwordResetRequestLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: 'Too many password reset requests. Please try again later.'
+    }
+});
+
+const passwordResetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: 'Too many password reset attempts. Please try again later.'
+    }
+});
+
 module.exports = {
     loginLimiter,
     registerLimiter,
     verifyOTPLimiter,
-    resendOTPLimiter
+    resendOTPLimiter,
+    passwordResetRequestLimiter,
+    passwordResetLimiter
 };

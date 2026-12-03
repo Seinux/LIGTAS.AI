@@ -5,6 +5,11 @@ const dotenv = require('dotenv');
 const app = express();
 dotenv.config();
 
+// Trust the hosting provider's reverse proxy in production.
+if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+}
+
 const PORT = process.env.PORT === undefined
     ? 3000
     : Number(process.env.PORT);
@@ -91,6 +96,16 @@ app.get('/login', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
 
+app.get('/forgot-password', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'forgot-password.html'));
+});
+
+app.get('/reset-password', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.sendFile(path.join(__dirname, 'public', 'reset-password.html'));
+});
+
 // Registration page
 app.get('/register', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'register.html'));
@@ -106,7 +121,7 @@ app.get('/verify-otp', (req, res) => {
 });
 
 // Protected dashboard
-app.get('/dashboard', authMiddleware, (req, res) => {
+app.get(['/', '/dashboard'], authMiddleware, (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });
 
