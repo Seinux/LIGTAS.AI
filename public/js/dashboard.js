@@ -16,7 +16,10 @@ async function api(path, options = {}) {
         ...options,
     });
     if (res.status === 401 || res.redirected) { window.location.href = '/login'; throw new Error('Not logged in'); }
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Request failed');
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || data.message || 'Request failed');
+    }
     return res.status === 204 ? null : res.json();
 }
 
@@ -25,7 +28,7 @@ async function loadDefaultLocation() {
     const data = await api('/api/dashboard/location');
 
     if (!data.hasLocation) {
-        window.location.href = '/location.html';
+        window.location.href = '/location';
         return false;
     }
 
@@ -44,6 +47,14 @@ async function loadDefaultLocation() {
     };
 
     return true;
+}
+
+async function loadVerificationStatus() {
+    const data = await api('/auth/me');
+    const verified = data.user.phone_verified || data.user.email_verified;
+
+    $('verificationNotice').classList.toggle('hidden', verified);
+    $('reportBtn').disabled = !verified;
 }
 
 
@@ -185,6 +196,8 @@ $('logoutButton').addEventListener('click', async () => {
 
 async function initializeDashboard() {
     try {
+        await loadVerificationStatus();
+
         const hasLocation = await loadDefaultLocation();
 
         if (!hasLocation) return;

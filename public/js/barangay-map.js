@@ -47,6 +47,12 @@ const reportFormMessage = document.getElementById('reportFormMessage');
 // ==========================================
 
 function openReportModal() {
+    const reportButton = document.getElementById('reportBtn');
+    if (reportButton && reportButton.disabled) {
+        alert('Verify your phone number or email before submitting a report.');
+        return;
+    }
+
     const location = window.selectedIncidentLocation;
 
     if (!location) {

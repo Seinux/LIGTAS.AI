@@ -580,23 +580,37 @@ test('repairs an unverified account with no pending OTP record', async () => {
     assert.equal(verifyResponse.statusCode, 200);
 });
 
-test('rejects login before phone verification', async () => {
+test('allows an unverified user into the dashboard session and supports verification there', async () => {
     const registerResponse = makeResponse();
     await authController.register(
         makeRequest(registration),
         registerResponse
     );
 
+    const user = state.users.get('1');
     const loginResponse = makeResponse();
-    await authController.login(
-        makeRequest({
-            email: registration.email,
-            password: registration.password
-        }),
-        loginResponse
-    );
+    const loginRequest = makeRequest({
+        email: registration.email,
+        password: registration.password
+    });
+    await authController.login(loginRequest, loginResponse);
 
-    assert.equal(loginResponse.statusCode, 403);
+    assert.equal(loginResponse.statusCode, 200);
+    assert.equal(loginRequest.session.userId, user.id);
+    assert.equal(loginRequest.session.pendingVerificationUserId, user.id);
+
+    const verifyRequest = makeRequest(
+        { otp: state.sentCodes[0].otp },
+        loginRequest.session
+    );
+    const verifyResponse = makeResponse();
+    await authController.verifyOTP(verifyRequest, verifyResponse);
+
+    assert.equal(verifyResponse.statusCode, 200);
+    assert.equal(verifyResponse.body.isLoggedIn, true);
+    assert.equal(verifyRequest.session.userId, user.id);
+    assert.equal(verifyRequest.session.pendingVerificationUserId, undefined);
+    assert.equal(user.phone_verified, true);
 });
 
 test('allows resend after OTP attempt lockout', async () => {
