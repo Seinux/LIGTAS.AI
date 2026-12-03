@@ -9,7 +9,9 @@ const {
     loginLimiter,
     registerLimiter,
     verifyOTPLimiter,
-    resendOTPLimiter
+    resendOTPLimiter,
+    passwordResetRequestLimiter,
+    passwordResetLimiter
 } = require('../middleware/rateLimiter');
 
 const {
@@ -45,6 +47,18 @@ router.post(
     '/login',
     loginLimiter,
     authController.login
+);
+
+router.post(
+    '/forgot-password',
+    passwordResetRequestLimiter,
+    authController.requestPasswordReset
+);
+
+router.post(
+    '/reset-password',
+    passwordResetLimiter,
+    authController.resetPassword
 );
 
 // Authenticated user routes

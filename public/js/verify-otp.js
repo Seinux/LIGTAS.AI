@@ -79,7 +79,7 @@ otpForm.addEventListener('submit', async (event) => {
 
     } finally {
         verifyButton.disabled = false;
-        verifyButton.textContent = 'Verify Phone Number';
+        verifyButton.textContent = 'Verify account';
     }
 });
 

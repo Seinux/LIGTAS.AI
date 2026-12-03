@@ -10,7 +10,8 @@ const createOrUpdateOTP = async (userId, otpHash, queryable = pool) => {
             expires_at,
             attempts,
             resend_count,
-            last_sent_at
+            last_sent_at,
+            delivery_channel
         )
         VALUES (
             $1,
@@ -18,7 +19,8 @@ const createOrUpdateOTP = async (userId, otpHash, queryable = pool) => {
             NOW() + INTERVAL '5 minutes',
             0,
             0,
-            NOW()
+            NOW(),
+            'phone'
         )
         ON CONFLICT (user_id)
         DO UPDATE SET
@@ -26,8 +28,9 @@ const createOrUpdateOTP = async (userId, otpHash, queryable = pool) => {
             expires_at = EXCLUDED.expires_at,
             attempts = 0,
             resend_count = 0,
-            last_sent_at = NOW()
-        RETURNING id, user_id, expires_at
+            last_sent_at = NOW(),
+            delivery_channel = 'phone'
+        RETURNING id, user_id, expires_at, delivery_channel
     `;
 
     const result = await queryable.query(query, [userId, otpHash]);
@@ -86,7 +89,8 @@ const resendOTP = async (userId, otpHash) => {
             expires_at = NOW() + INTERVAL '5 minutes',
             attempts = 0,
             resend_count = resend_count + 1,
-            last_sent_at = NOW()
+            last_sent_at = NOW(),
+            delivery_channel = 'phone'
         WHERE user_id = $1
           AND last_sent_at <= NOW() - INTERVAL '60 seconds'
           AND resend_count < 5
@@ -94,6 +98,18 @@ const resendOTP = async (userId, otpHash) => {
     `;
 
     const result = await pool.query(query, [userId, otpHash]);
+    return result.rows[0] || null;
+};
+
+const setDeliveryChannel = async (userId, deliveryChannel) => {
+    const result = await pool.query(
+        `UPDATE phone_verifications
+         SET delivery_channel = $2
+         WHERE user_id = $1
+         RETURNING delivery_channel`,
+        [userId, deliveryChannel]
+    );
+
     return result.rows[0] || null;
 };
 
@@ -111,5 +127,6 @@ module.exports = {
     incrementAttempts,
     consumeOTP,
     resendOTP,
+    setDeliveryChannel,
     deleteOTP
 };

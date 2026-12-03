@@ -55,11 +55,13 @@ if (registerForm) {
             sessionStorage.setItem('pendingUserId', data.user.id);
 
             registerMessage.textContent =
-                'Account created! Redirecting to verification...';
+                data.message || 'Account created. Redirecting to verification...';
 
             registerMessage.classList.add('success');
 
-            window.location.href = '/verify-otp';
+            setTimeout(() => {
+                window.location.href = '/verify-otp';
+            }, 1200);
 
         } catch (error) {
             console.error('Registration error:', error);
