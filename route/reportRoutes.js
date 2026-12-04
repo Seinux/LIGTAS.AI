@@ -4,13 +4,19 @@ const router = express.Router();
 
 const reportController = require('../controller/reportController');
 const authMiddleware = require('../middleware/authMiddleware');
+const requireVerifiedContact = require('../middleware/requireVerifiedContact');
 
 // ==========================================
 // COMMUNITY INCIDENT REPORT ROUTES
 // ==========================================
 
 // Submit a new incident report
-router.post('/', authMiddleware, reportController.createReport);
+router.post(
+    '/',
+    authMiddleware,
+    requireVerifiedContact,
+    reportController.createReport
+);
 router.get('/nearby', authMiddleware, reportController.getNearbyReports);
 
 module.exports = router;

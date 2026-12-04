@@ -443,7 +443,8 @@ const verifyOTP = async (req, res) => {
             message: verification.delivery_channel === 'email'
                 ? 'Email verified successfully.'
                 : 'Phone number verified successfully.',
-            user: userResult.rows[0]
+            user: userResult.rows[0],
+            isLoggedIn: Boolean(req.session.userId)
         });
 
     } catch (error) {
@@ -599,13 +600,6 @@ const login = async (req, res) => {
             });
         }
 
-        // Check account verification
-        if (!user.phone_verified && !user.email_verified) {
-            return res.status(403).json({
-                message: 'Please verify your phone number or email before logging in.'
-            });
-        }
-
         // Successful login
         // Regenerate session to prevent session fixation
         req.session.regenerate((err) => {
@@ -618,6 +612,9 @@ const login = async (req, res) => {
             }
 
             req.session.userId = user.id;
+            if (!user.phone_verified && !user.email_verified) {
+                req.session.pendingVerificationUserId = user.id;
+            }
 
             req.session.save((err) => {
                 if (err) {

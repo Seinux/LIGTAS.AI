@@ -70,7 +70,7 @@ otpForm.addEventListener('submit', async (event) => {
         showMessage(data.message, 'success');
 
         setTimeout(() => {
-            window.location.href = '/login';
+            window.location.href = data.isLoggedIn ? '/dashboard' : '/login';
         }, 1500);
 
     } catch (error) {

@@ -110,6 +110,11 @@
     <!-- MAIN DASHBOARD -->
     <main id="overview" class="main">
 
+        <section id="verificationNotice" class="verification-notice hidden" role="status">
+            <p>Your account is not verified. Verify your phone number or email before submitting a community report.</p>
+            <a href="/verify-otp">Verify now</a>
+        </section>
+
         <p class="label">YOUR LOCAL OUTLOOK</p>
 
 
@@ -381,6 +386,7 @@
                         id="reportBtn"
                         class="primary"
                         type="button"
+                        disabled
                     >
                         + Report flooding
                     </button>

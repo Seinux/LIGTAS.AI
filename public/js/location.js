@@ -207,6 +207,7 @@ async function saveLocation() {
         }
 
         locationMessage.textContent = 'Location saved successfully!';
+        window.location.href = '/dashboard';
 
     } catch (error) {
         locationMessage.textContent = error.message;
