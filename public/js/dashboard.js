@@ -55,6 +55,7 @@ async function loadVerificationStatus() {
 
     $('verificationNotice').classList.toggle('hidden', verified);
     $('reportBtn').disabled = !verified;
+    $('adminReviewLink').classList.toggle('hidden', data.user.role !== 'admin');
 }
 
 
@@ -100,11 +101,39 @@ async function loadWeather() {
 }
 
 async function loadReports() {
-    const list = await api(`/api/reports/nearby?lat=${state.loc.lat}&lon=${state.loc.lon}&radius=5`);
+    const data = await api(`/api/reports/nearby?lat=${state.loc.lat}&lon=${state.loc.lon}&radius=5`);
+    const list = data.reports || [];
     $('reports').innerHTML = list.length
         ? list.map((r) => `<div class="rep"><span>${r.severity === 'info' ? '≋' : '⚠️'}</span><div><b>${esc(r.title)}</b>
             <small>${esc(r.description || '')}</small><small>${Math.max(1, Math.round((Date.now() - new Date(r.created_at)) / 60000))} min ago · ${r.distance_km} km away</small></div></div>`).join('')
         : '<small>No reports nearby in the last 24 hours.</small>';
+}
+
+async function loadMyReports() {
+    const data = await api('/api/reports/mine');
+    const reports = data.reports || [];
+
+    $('myReports').innerHTML = reports.length
+        ? reports.map((report) => {
+            const statusText = {
+                pending: 'Awaiting review · not yet confirmed',
+                verified: 'Verified community report',
+                rejected: 'Not approved'
+            }[report.status] || 'Status unavailable';
+            const reason = report.status === 'rejected' && report.review_reason
+                ? `<small>Review note: ${esc(report.review_reason)}</small>`
+                : '';
+
+            return `<div class="rep">
+                <span>${report.status === 'verified' ? '✓' : report.status === 'rejected' ? '×' : '…'}</span>
+                <div><b>${esc(report.title)}</b>
+                    <small>${esc(statusText)} · ${esc(report.report_type.replace(/_/g, ' '))}</small>
+                    <small>Submitted ${esc(new Date(report.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }))}</small>
+                    ${reason}
+                </div>
+            </div>`;
+        }).join('')
+        : '<small>You have not submitted any reports yet.</small>';
 }
 
 // ---------- sidebar ----------
@@ -131,6 +160,7 @@ async function refresh() {
         await Promise.all([
             loadWeather(),
             loadReports(),
+            loadMyReports(),
             loadSidebar()
         ]);
     } catch (e) {
@@ -171,13 +201,8 @@ $('saveCurrent').addEventListener('click', async () => {
     catch (e) { alert(e.message); }
 });
 
-$('reportBtn').addEventListener('click', async () => {
-    const title = prompt('What are you seeing? (e.g. "Roadside flooding on Commonwealth Ave")');
-    if (!title) return;
-    try {
-        await api('/api/reports', { method: 'POST', body: JSON.stringify({ title, severity: 'warning', lat: state.loc.lat, lon: state.loc.lon }) });
-        loadReports();
-    } catch (e) { alert(e.message); }
+window.addEventListener('community-report-submitted', () => {
+    loadMyReports().catch((error) => console.error('Unable to refresh submitted reports:', error));
 });
 
 function setUnits(u) {

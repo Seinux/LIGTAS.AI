@@ -65,11 +65,22 @@ const passwordResetLimiter = rateLimit({
     }
 });
 
+const routingLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        message: 'Too many route requests. Please wait a minute and try again.'
+    }
+});
+
 module.exports = {
     loginLimiter,
     registerLimiter,
     verifyOTPLimiter,
     resendOTPLimiter,
     passwordResetRequestLimiter,
-    passwordResetLimiter
+    passwordResetLimiter,
+    routingLimiter
 };

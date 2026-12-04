@@ -115,6 +115,120 @@ class CommunityReport {
         return result.rows;
     }
 
+    static async findPending(limit, offset) {
+        const [reportsResult, countResult] = await Promise.all([
+            pool.query(`
+            SELECT
+                report.id,
+                report.user_id,
+                report.report_type,
+                report.title,
+                report.description,
+                report.severity,
+                report.latitude,
+                report.longitude,
+                report.address,
+                report.observed_at,
+                report.created_at,
+                users.username AS reporter_username
+            FROM community_reports AS report
+            JOIN users ON users.id = report.user_id
+            WHERE report.status = 'pending'
+            ORDER BY
+                CASE report.severity
+                    WHEN 'critical' THEN 0
+                    WHEN 'high' THEN 1
+                    WHEN 'moderate' THEN 2
+                    ELSE 3
+                END,
+                report.created_at ASC
+            LIMIT $1 OFFSET $2
+            `, [limit, offset]),
+            pool.query(
+                `SELECT COUNT(*) AS total
+                 FROM community_reports
+                 WHERE status = 'pending'`
+            )
+        ]);
+
+        return {
+            reports: reportsResult.rows,
+            total: Number(countResult.rows[0].total)
+        };
+    }
+
+    static async findByUserId(userId) {
+        const query = `
+            SELECT
+                report.id,
+                report.report_type,
+                report.title,
+                report.description,
+                report.severity,
+                report.latitude,
+                report.longitude,
+                report.address,
+                report.status,
+                report.observed_at,
+                report.created_at,
+                review.reason AS review_reason,
+                review.created_at AS reviewed_at
+            FROM community_reports AS report
+            LEFT JOIN LATERAL (
+                SELECT reason, created_at
+                FROM community_report_reviews
+                WHERE report_id = report.id
+                ORDER BY created_at DESC
+                LIMIT 1
+            ) AS review ON TRUE
+            WHERE report.user_id = $1
+            ORDER BY report.created_at DESC
+            LIMIT 50
+        `;
+
+        const result = await pool.query(query, [userId]);
+        return result.rows;
+    }
+
+    static async reviewPending(reportId, reviewerId, decision, reason) {
+        const client = await pool.connect();
+
+        try {
+            await client.query('BEGIN');
+
+            const reportResult = await client.query(
+                `UPDATE community_reports
+                 SET status = $2
+                 WHERE id = $1 AND status = 'pending'
+                 RETURNING id, status`,
+                [reportId, decision]
+            );
+
+            if (!reportResult.rowCount) {
+                await client.query('COMMIT');
+                return null;
+            }
+
+            await client.query(
+                `INSERT INTO community_report_reviews (
+                    report_id,
+                    reviewer_id,
+                    decision,
+                    reason
+                )
+                VALUES ($1, $2, $3, $4)`,
+                [reportId, reviewerId, decision, reason]
+            );
+
+            await client.query('COMMIT');
+            return reportResult.rows[0];
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
 
 
     // ==========================================

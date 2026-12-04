@@ -33,6 +33,7 @@ if (trustProxyHops > 0) {
 }
 
 const authMiddleware = require('./middleware/authMiddleware');
+const requireAdmin = require('./middleware/requireAdmin');
 
 
 
@@ -90,6 +91,12 @@ app.use('/api/weather', weatherRoutes);
 const reportRoutes = require('./route/reportRoutes');
 app.use('/api/reports', reportRoutes);
 
+const adminReportRoutes = require('./route/adminReportRoutes');
+app.use('/api/admin/reports', adminReportRoutes);
+
+const routingRoutes = require('./route/routingRoutes');
+app.use('/api/routing', routingRoutes);
+
 // Frontend pages
 // Login page
 app.get('/login', (req, res) => {
@@ -127,6 +134,10 @@ app.get(['/', '/dashboard'], authMiddleware, (req, res) => {
 
 app.get('/location', authMiddleware, (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'location.html'));
+});
+
+app.get('/admin/reports', authMiddleware, requireAdmin, (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'admin-reports.html'));
 });
 
 async function startServer() {

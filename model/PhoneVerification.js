@@ -81,7 +81,7 @@ const consumeOTP = async (userId, otpHash) => {
 };
 
 // Atomically resend an OTP if cooldown and resend limit allow it.
-const resendOTP = async (userId, otpHash) => {
+const resendOTP = async (userId, otpHash, deliveryChannel = 'phone') => {
     const query = `
         UPDATE phone_verifications
         SET
@@ -90,14 +90,14 @@ const resendOTP = async (userId, otpHash) => {
             attempts = 0,
             resend_count = resend_count + 1,
             last_sent_at = NOW(),
-            delivery_channel = 'phone'
+            delivery_channel = $3
         WHERE user_id = $1
           AND last_sent_at <= NOW() - INTERVAL '60 seconds'
           AND resend_count < 5
         RETURNING id, user_id, expires_at, resend_count
     `;
 
-    const result = await pool.query(query, [userId, otpHash]);
+    const result = await pool.query(query, [userId, otpHash, deliveryChannel]);
     return result.rows[0] || null;
 };
 

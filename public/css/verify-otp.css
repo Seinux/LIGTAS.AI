@@ -194,6 +194,29 @@ button:disabled {
     text-decoration: none;
 }
 
+.email-option-label {
+    margin: 18px 0 8px;
+    color: #929aa2;
+    font-size: 13px;
+}
+
+.email-button {
+    width: auto;
+    padding: 8px 12px;
+    border: 1px solid #59636d;
+    background: transparent;
+    color: #e5e9ed;
+    font-size: 13px;
+}
+
+.email-button:hover {
+    background: #2b3035;
+}
+
+.email-button:disabled {
+    color: #626a72;
+}
+
 @media (max-width: 480px) {
     #otp {
         font-size: 22px;

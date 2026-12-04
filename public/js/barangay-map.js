@@ -29,6 +29,12 @@ const incidentFilters = document.querySelectorAll(
 );
 
 let communityReports = [];
+let routeOriginMarker = null;
+let routeDestinationMarker = null;
+let isPickingRouteDestination = false;
+
+const routeSourceId = 'ligtas-planned-routes';
+const routeLayerId = 'ligtas-planned-routes-line';
 
 const reportModal = document.getElementById('reportModal');
 const closeReportModal = document.getElementById('closeReportModal');
@@ -142,7 +148,7 @@ if (reportForm) {
                 body: JSON.stringify(reportData)
             });
 
-            const data = await response.json();
+            await response.json();
 
             if (!response.ok) {
                 throw new Error(
@@ -151,11 +157,11 @@ if (reportForm) {
             }
 
             showReportMessage(
-                'Your incident report has been submitted successfully!',
+                'Your report was submitted and is awaiting review. It is not yet a confirmed incident.',
                 'success'
             );
 
-            console.log('Submitted report:', data.report);
+            window.dispatchEvent(new CustomEvent('community-report-submitted'));
 
             reportForm.reset();
 
@@ -370,6 +376,7 @@ async function initializeBarangayMap() {
 
     barangayMap.on('load', async () => {
         mapStatus.textContent = 'Map loaded successfully.';
+        window.dispatchEvent(new Event('barangay-map-ready'));
 
         add3DBuildings();
 
@@ -555,6 +562,19 @@ async function getStreetInformation(latitude, longitude) {
 
 async function handleMapClick(event) {
     if (!barangayMap) return;
+
+    if (isPickingRouteDestination) {
+        isPickingRouteDestination = false;
+        barangayMap.getCanvas().style.cursor = '';
+        mapStatus.textContent = 'Route destination selected.';
+        window.dispatchEvent(new CustomEvent('route-destination-picked', {
+            detail: {
+                latitude: event.lngLat.lat,
+                longitude: event.lngLat.lng
+            }
+        }));
+        return;
+    }
 
     const roadFeature = findRoadFeature(event.point);
 
@@ -852,6 +872,146 @@ function displayCommunityReports(reports) {
         window.communityReportMarkers.push(marker);
     });
 }
+
+function showPlannedRoutes(routes, selectedIndex, origin, destination) {
+    if (!barangayMap || !barangayMap.isStyleLoaded()) {
+        return false;
+    }
+
+    const features = routes.map((route, index) => ({
+        type: 'Feature',
+        properties: { selected: index === selectedIndex },
+        geometry: route.geometry
+    }));
+
+    const routeData = {
+        type: 'FeatureCollection',
+        features
+    };
+
+    const source = barangayMap.getSource(routeSourceId);
+
+    if (source) {
+        source.setData(routeData);
+    } else {
+        barangayMap.addSource(routeSourceId, {
+            type: 'geojson',
+            data: routeData
+        });
+        barangayMap.addLayer({
+            id: routeLayerId,
+            type: 'line',
+            source: routeSourceId,
+            layout: {
+                'line-cap': 'round',
+                'line-join': 'round'
+            },
+            paint: {
+                'line-color': [
+                    'case',
+                    ['get', 'selected'],
+                    '#22c55e',
+                    '#94a3b8'
+                ],
+                'line-width': [
+                    'case',
+                    ['get', 'selected'],
+                    7,
+                    4
+                ],
+                'line-opacity': [
+                    'case',
+                    ['get', 'selected'],
+                    0.95,
+                    0.5
+                ]
+            }
+        });
+    }
+
+    routeOriginMarker?.remove();
+    routeDestinationMarker?.remove();
+
+    routeOriginMarker = new maplibregl.Marker({ color: '#2563eb' })
+        .setLngLat([origin.longitude, origin.latitude])
+        .setPopup(new maplibregl.Popup().setText('Route start'))
+        .addTo(barangayMap);
+    routeDestinationMarker = new maplibregl.Marker({ color: '#dc2626' })
+        .setLngLat([destination.longitude, destination.latitude])
+        .setPopup(new maplibregl.Popup().setText(destination.name))
+        .addTo(barangayMap);
+
+    const bounds = new maplibregl.LngLatBounds();
+    routes.forEach((route) => {
+        route.geometry.coordinates.forEach((coordinate) => bounds.extend(coordinate));
+    });
+
+    if (!bounds.isEmpty()) {
+        barangayMap.fitBounds(bounds, {
+            padding: 64,
+            maxZoom: 16,
+            duration: 700
+        });
+    }
+
+    return true;
+}
+
+function startRouteDestinationPick() {
+    if (!barangayMap || !barangayMap.isStyleLoaded()) {
+        return false;
+    }
+
+    isPickingRouteDestination = true;
+    barangayMap.getCanvas().style.cursor = 'crosshair';
+    mapStatus.textContent = 'Tap the map to pin your route destination.';
+    return true;
+}
+
+function cancelRouteDestinationPick() {
+    isPickingRouteDestination = false;
+
+    if (barangayMap) {
+        barangayMap.getCanvas().style.cursor = '';
+    }
+}
+
+function showRouteDestinationPin(destination) {
+    if (!barangayMap || !barangayMap.isStyleLoaded()) {
+        return false;
+    }
+
+    routeDestinationMarker?.remove();
+    routeDestinationMarker = new maplibregl.Marker({ color: '#dc2626' })
+        .setLngLat([destination.longitude, destination.latitude])
+        .addTo(barangayMap);
+    return true;
+}
+
+function clearPlannedRoutes() {
+    if (!barangayMap || !barangayMap.isStyleLoaded()) {
+        return;
+    }
+
+    routeOriginMarker?.remove();
+    routeDestinationMarker?.remove();
+    routeOriginMarker = null;
+    routeDestinationMarker = null;
+
+    if (barangayMap.getLayer(routeLayerId)) {
+        barangayMap.removeLayer(routeLayerId);
+    }
+
+    if (barangayMap.getSource(routeSourceId)) {
+        barangayMap.removeSource(routeSourceId);
+    }
+}
+
+window.showPlannedRoutes = showPlannedRoutes;
+window.clearPlannedRoutes = clearPlannedRoutes;
+window.startRouteDestinationPick = startRouteDestinationPick;
+window.cancelRouteDestinationPick = cancelRouteDestinationPick;
+window.showRouteDestinationPin = showRouteDestinationPin;
 
 
 function escapeReportHTML(value) {

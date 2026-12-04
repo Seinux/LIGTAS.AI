@@ -1,0 +1,162 @@
+.admin-main {
+  width: min(100% - 32px, 1000px);
+  margin: 32px auto;
+}
+
+.admin-intro {
+  margin-bottom: 24px;
+}
+
+.admin-intro h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+
+.admin-intro p {
+  color: var(--muted);
+}
+
+.admin-intro .label {
+  margin: 0 0 8px;
+}
+
+.admin-caution {
+  padding: 12px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+}
+
+.admin-back-link {
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.pending-reports {
+  display: grid;
+  gap: 12px;
+}
+
+.pending-report {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.pending-report h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.pending-report p {
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.report-location {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.review-reason {
+  display: block;
+  width: 100%;
+  min-height: 68px;
+  margin: 14px 0 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.review-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.review-actions button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.review-actions .verify-report {
+  border-color: #15803d;
+  background: #166534;
+}
+
+.review-actions .reject-report {
+  border-color: #b91c1c;
+  background: #991b1b;
+}
+
+.review-message {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.review-message.error {
+  border-color: #ef4444;
+  color: #fecaca;
+}
+
+.review-message.success {
+  border-color: #22c55e;
+  color: #bbf7d0;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+
+@media (max-width: 600px) {
+  .admin-main {
+    width: calc(100% - 24px);
+    margin: 20px auto;
+  }
+
+  .admin-intro h1 {
+    font-size: 22px;
+  }
+
+  .pending-report {
+    padding: 14px;
+  }
+
+  .review-actions {
+    flex-direction: column-reverse;
+  }
+
+  .review-actions button {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .pagination {
+    gap: 10px;
+  }
+
+  .pagination .ghost {
+    min-height: 40px;
+  }
+}

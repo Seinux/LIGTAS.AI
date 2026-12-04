@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report review | LIGTAS.AI</title>
+    <link rel="stylesheet" href="/css/global.css">
+    <link rel="stylesheet" href="/css/dashboard.css">
+    <link rel="stylesheet" href="/css/admin-reports.css">
+    <script src="/js/admin-reports.js" defer></script>
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand">LIGTAS.AI · Report review</div>
+        <nav class="top-actions">
+            <a class="admin-back-link" href="/dashboard">Back to dashboard</a>
+            <button id="logoutButton" class="ghost" type="button">Log out</button>
+        </nav>
+    </header>
+
+    <main class="admin-main">
+        <section class="admin-intro">
+            <p class="label">COMMUNITY SAFETY</p>
+            <h1>Pending incident reports</h1>
+            <p>Review reports before they appear publicly. Verify only when the information is credible; rejected reports stay private.</p>
+            <p class="admin-caution">Community reports are not emergency dispatch. Critical reports should be reviewed promptly.</p>
+        </section>
+
+        <div id="reviewMessage" class="review-message hidden" role="status" aria-live="polite"></div>
+        <section id="pendingReports" class="pending-reports" aria-live="polite">
+            <p>Loading pending reports…</p>
+        </section>
+
+        <nav class="pagination" aria-label="Pending report pages">
+            <button id="previousPage" class="ghost" type="button" disabled>Previous</button>
+            <span id="pageStatus"></span>
+            <button id="nextPage" class="ghost" type="button" disabled>Next</button>
+        </nav>
+    </main>
+</body>
+</html>

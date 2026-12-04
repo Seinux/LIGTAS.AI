@@ -25,6 +25,7 @@
     <!-- Existing dashboard scripts -->
     <script src="/js/dashboard.js" defer></script>
     <script src="/js/barangay-map.js" defer></script>
+    <script src="/js/route-planner.js" defer></script>
 </head>
 
 <body>
@@ -35,8 +36,10 @@
 
     <nav class="tabs">
         <a href="#overview" class="active">Overview</a>
+        <a href="#routePlanner">Route planner</a>
         <a href="#forecast">Forecast</a>
         <a href="#safety">Area safety</a>
+        <a id="adminReviewLink" class="hidden" href="/admin/reports">Review reports</a>
     </nav>
 
     <div class="top-actions">
@@ -138,6 +141,47 @@
             </div>
 
         </div>
+
+        <section id="routePlanner" class="card route-planner">
+            <div class="route-heading">
+                <div>
+                    <p class="label">SELF-HOSTED ROUTING</p>
+                    <h2>Plan a route</h2>
+                </div>
+                <button id="routeUseCurrentLocation" class="ghost" type="button">
+                    Use my current location
+                </button>
+            </div>
+
+            <p id="routeOrigin" class="route-origin" aria-live="polite">
+                Using your saved location as the starting point…
+            </p>
+
+            <form id="routeForm" class="route-form">
+                <div class="route-destination-field">
+                    <label for="routeDestination">Destination</label>
+                    <input
+                        id="routeDestination"
+                        type="search"
+                        autocomplete="off"
+                        placeholder="Search a place or address"
+                        required
+                    >
+                    <ul id="routeDestinationResults" class="route-destination-results hidden"></ul>
+                </div>
+                <button id="routePickOnMap" class="ghost route-pick-button" type="button" disabled>
+                    Pick on map
+                </button>
+                <button id="findRoutesButton" class="primary" type="submit" disabled>
+                    Find routes
+                </button>
+            </form>
+
+            <p id="routeMessage" class="route-message" role="status" aria-live="polite">
+                Routes use map data only; closures, live traffic, and passability are not checked yet.
+            </p>
+            <div id="routeResults" class="route-results" aria-live="polite"></div>
+        </section>
 
 
         <!-- BARANGAY DISASTER MAP -->
@@ -396,6 +440,13 @@
             </section>
 
         </div>
+
+        <section class="card">
+            <h4>My submitted reports</h4>
+            <div id="myReports" aria-live="polite">
+                <small>Loading your reports...</small>
+            </div>
+        </section>
 
 
         

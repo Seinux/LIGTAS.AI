@@ -4,7 +4,9 @@ const otpInput = document.getElementById('otp');
 const otpMessage = document.getElementById('otpMessage');
 const verifyButton = document.getElementById('verifyButton');
 const resendButton = document.getElementById('resendButton');
+const emailButton = document.getElementById('emailButton');
 const countdown = document.getElementById('countdown');
+const deliveryButtons = [resendButton, emailButton];
 
 let countdownInterval;
 
@@ -16,7 +18,7 @@ function showMessage(message, type) {
 function startCountdown(seconds = 60) {
     clearInterval(countdownInterval);
 
-    resendButton.disabled = true;
+    deliveryButtons.forEach((button) => { button.disabled = true; });
 
     let remaining = seconds;
 
@@ -28,7 +30,7 @@ function startCountdown(seconds = 60) {
         if (remaining <= 0) {
             clearInterval(countdownInterval);
             countdown.textContent = '';
-            resendButton.disabled = false;
+            deliveryButtons.forEach((button) => { button.disabled = false; });
             return;
         }
 
@@ -83,9 +85,8 @@ otpForm.addEventListener('submit', async (event) => {
     }
 });
 
-// Resend OTP
-resendButton.addEventListener('click', async () => {
-    resendButton.disabled = true;
+async function requestNewCode(channel) {
+    deliveryButtons.forEach((deliveryButton) => { deliveryButton.disabled = true; });
 
     try {
         const response = await fetch('/auth/resend-otp', {
@@ -94,7 +95,7 @@ resendButton.addEventListener('click', async () => {
                 'Content-Type': 'application/json'
             },
             credentials: 'same-origin',
-            body: JSON.stringify({})
+            body: JSON.stringify({ channel })
         });
 
         const data = await response.json();
@@ -102,10 +103,12 @@ resendButton.addEventListener('click', async () => {
         if (!response.ok) {
             showMessage(data.message, 'error');
 
-            if (response.status === 429) {
-                startCountdown(60);
+            if (response.status === 429 || data.retryAfterSeconds) {
+                startCountdown(data.retryAfterSeconds || 60);
             } else {
-                resendButton.disabled = false;
+                deliveryButtons.forEach((deliveryButton) => {
+                    deliveryButton.disabled = false;
+                });
             }
 
             return;
@@ -115,11 +118,16 @@ resendButton.addEventListener('click', async () => {
         startCountdown(60);
 
     } catch (error) {
-        console.error('Resend OTP error:', error);
-        showMessage('Could not resend OTP. Please try again.', 'error');
-        resendButton.disabled = false;
+        console.error('OTP delivery error:', error);
+        showMessage('Could not send a new code. Please try again.', 'error');
+        deliveryButtons.forEach((deliveryButton) => {
+            deliveryButton.disabled = false;
+        });
     }
-});
+}
+
+resendButton.addEventListener('click', () => requestNewCode('phone'));
+emailButton.addEventListener('click', () => requestNewCode('email'));
 
 // Initial resend cooldown
 startCountdown(60);

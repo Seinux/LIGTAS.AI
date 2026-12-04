@@ -18,5 +18,6 @@ router.post(
     reportController.createReport
 );
 router.get('/nearby', authMiddleware, reportController.getNearbyReports);
+router.get('/mine', authMiddleware, reportController.getMyReports);
 
 module.exports = router;

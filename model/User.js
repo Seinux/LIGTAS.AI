@@ -35,7 +35,7 @@ const findByPhone = async (phoneNumber) => {
 const findById = async (id) => {
     const query = `
         SELECT id, username, email, phone_number, phone_verified,
-               email_verified, created_at
+               email_verified, role, created_at
         FROM users
         WHERE id = $1
     `;

@@ -161,3 +161,40 @@ input:focus {
 .hidden {
     display: none;
 }
+
+@media (max-width: 600px) {
+    body {
+        align-items: flex-start;
+        padding: 16px 12px;
+    }
+
+    .location-card {
+        padding: 24px 20px;
+    }
+
+    h1 {
+        font-size: 23px;
+    }
+
+    .subtitle {
+        margin-bottom: 22px;
+    }
+
+    button,
+    input {
+        min-height: 44px;
+        font-size: 16px;
+    }
+
+    .search-results {
+        top: 78px;
+        max-height: min(45vh, 320px);
+        overflow-y: auto;
+    }
+}
+
+@media (max-width: 360px) {
+    .location-card {
+        padding: 20px 16px;
+    }
+}

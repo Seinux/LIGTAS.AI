@@ -113,7 +113,7 @@ const phoneVerificationModel = {
     findOTPByUserId: async () => state.verification
         ? { ...state.verification }
         : null,
-    resendOTP: async (userId, otpHash) => {
+    resendOTP: async (userId, otpHash, deliveryChannel = 'phone') => {
         const record = state.verification;
         if (!record
             || String(record.user_id) !== String(userId)
@@ -127,7 +127,7 @@ const phoneVerificationModel = {
         record.attempts = 0;
         record.resend_count += 1;
         record.last_sent_at = new Date();
-        record.delivery_channel = 'phone';
+        record.delivery_channel = deliveryChannel;
         return { ...record };
     },
     setDeliveryChannel: async (userId, deliveryChannel) => {
@@ -386,6 +386,45 @@ test('uses email fallback when a resent TextBee OTP cannot be sent', async () =>
     assert.equal(state.emailedCodes.length, 1);
 });
 
+test('allows choosing email for a resent OTP and verifies the email address', async () => {
+    const registerRequest = makeRequest(registration);
+    await authController.register(registerRequest, makeResponse());
+    state.verification.last_sent_at = new Date(Date.now() - 61000);
+
+    const resendResponse = makeResponse();
+    await authController.resendOTP(
+        makeRequest({ channel: 'email' }, registerRequest.session),
+        resendResponse
+    );
+
+    assert.equal(resendResponse.statusCode, 200);
+    assert.match(resendResponse.body.message, /registered email/i);
+    assert.equal(state.sentCodes.length, 1);
+    assert.equal(state.emailedCodes.length, 1);
+    assert.equal(state.verification.delivery_channel, 'email');
+
+    const verifyResponse = makeResponse();
+    await authController.verifyOTP(
+        makeRequest({ otp: state.emailedCodes[0].otp }, registerRequest.session),
+        verifyResponse
+    );
+
+    assert.equal(verifyResponse.statusCode, 200);
+    assert.equal(state.users.get('1').phone_verified, false);
+    assert.equal(state.users.get('1').email_verified, true);
+});
+
+test('rejects unknown OTP delivery channels', async () => {
+    const response = makeResponse();
+    await authController.resendOTP(
+        makeRequest({ channel: 'other' }, { pendingVerificationUserId: '1' }),
+        response
+    );
+
+    assert.equal(response.statusCode, 400);
+    assert.match(response.body.message, /phone or email/i);
+});
+
 test('reports failure when both TextBee and SMTP delivery fail', async () => {
     state.smsFailure = true;
     state.emailFailure = true;
@@ -513,7 +552,7 @@ test('rejects expired, malformed, and reused password reset tokens', async () =>
     );
     assert.equal(malformedResponse.statusCode, 400);
 
-    state.resetRequest.expiresAt = Date.now() + 1000;
+    state.resetRequest.expiresAt = Date.now() + 60000;
     const validResponse = makeResponse();
     await authController.resetPassword(
         makeRequest({ token, password: 'a-new-strong-password' }),

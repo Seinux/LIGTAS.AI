@@ -5,6 +5,7 @@ const phoneVerificationModel = require('../model/PhoneVerification');
 const passwordResetModel = require('../model/PasswordReset');
 const userModel = require('../model/User');
 const otpDeliveryService = require('../services/otpDeliveryService');
+const emailService = require('../services/emailService');
 const brevoService = require('../services/brevoService');
 const { normalizePhilippineMobileNumber } = require('../utils/phoneNumber');
 
@@ -470,6 +471,16 @@ const verifyOTP = async (req, res) => {
 
 const resendOTP = async (req, res) => {
     try {
+        const requestedChannel = req.body?.channel === undefined
+            ? 'phone'
+            : req.body.channel;
+
+        if (!['phone', 'email'].includes(requestedChannel)) {
+            return res.status(400).json({
+                message: 'Delivery channel must be phone or email.'
+            });
+        }
+
         // Get user ID from the server-side session
         const userId = req.session.pendingVerificationUserId;
 
@@ -528,7 +539,8 @@ const resendOTP = async (req, res) => {
         // Update OTP in database
         const updatedOTP = await phoneVerificationModel.resendOTP(
             userId,
-            otpHash
+            otpHash,
+            requestedChannel
         );
 
         if (!updatedOTP) {
@@ -538,6 +550,14 @@ const resendOTP = async (req, res) => {
         }
 
         try {
+            if (requestedChannel === 'email') {
+                await emailService.sendVerificationCode(user.email, otp);
+
+                return res.status(200).json({
+                    message: 'A new code was sent to your registered email. Enter it to verify your email address.'
+                });
+            }
+
             const deliveryChannel = await deliverAndRecordOTP(user, otp);
 
             return res.status(200).json({
@@ -547,7 +567,10 @@ const resendOTP = async (req, res) => {
             console.error('OTP resend delivery error:', error);
 
             return res.status(502).json({
-                message: 'Neither SMS nor email could deliver the verification code. Check the server configuration and try again.'
+                message: requestedChannel === 'email'
+                    ? 'Could not send the verification code to your email. Check the email delivery configuration and try again after the resend cooldown.'
+                    : 'Neither SMS nor email could deliver the verification code. Check the server configuration and try again.',
+                retryAfterSeconds: 60
             });
         }
 

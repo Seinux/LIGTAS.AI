@@ -624,3 +624,18 @@
         font-size: 12px;
     }
 }
+
+@media (max-width: 380px) {
+    .report-modal-content {
+        padding: 16px;
+    }
+
+    .map-legend,
+    .map-filters {
+        padding: 12px;
+    }
+
+    .filter-options {
+        gap: 10px;
+    }
+}

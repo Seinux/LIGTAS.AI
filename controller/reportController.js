@@ -217,8 +217,22 @@ const getNearbyReports = async (req, res) => {
     }
 };
 
+const getMyReports = async (req, res) => {
+    try {
+        const reports = await CommunityReport.findByUserId(req.session.userId);
+        return res.status(200).json({ reports });
+    } catch (error) {
+        console.error('Get user reports error:', error);
+
+        return res.status(500).json({
+            error: 'Unable to retrieve your reports.'
+        });
+    }
+};
+
 
 module.exports = {
     createReport,
-    getNearbyReports
+    getNearbyReports,
+    getMyReports
 };
