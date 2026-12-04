@@ -101,6 +101,36 @@ const resendOTP = async (userId, otpHash, deliveryChannel = 'phone') => {
     return result.rows[0] || null;
 };
 
+const restoreOTPAfterDeliveryFailure = async (
+    userId,
+    failedOtpHash,
+    previousOTP
+) => {
+    const result = await pool.query(
+        `UPDATE phone_verifications
+         SET
+             otp_hash = $3,
+             expires_at = $4,
+             attempts = $5,
+             resend_count = $6,
+             delivery_channel = $7
+         WHERE user_id = $1
+           AND otp_hash = $2
+         RETURNING user_id`,
+        [
+            userId,
+            failedOtpHash,
+            previousOTP.otp_hash,
+            previousOTP.expires_at,
+            previousOTP.attempts,
+            previousOTP.resend_count,
+            previousOTP.delivery_channel
+        ]
+    );
+
+    return result.rowCount > 0;
+};
+
 const setDeliveryChannel = async (userId, deliveryChannel) => {
     const result = await pool.query(
         `UPDATE phone_verifications
@@ -127,6 +157,7 @@ module.exports = {
     incrementAttempts,
     consumeOTP,
     resendOTP,
+    restoreOTPAfterDeliveryFailure,
     setDeliveryChannel,
     deleteOTP
 };

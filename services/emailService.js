@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const brevoService = require('./brevoService');
 
 const getSMTPConfig = () => {
     const host = process.env.SMTP_HOST;
@@ -27,6 +28,10 @@ const getSMTPConfig = () => {
 };
 
 const sendVerificationCode = async (email, otp) => {
+    if (process.env.BREVO_API_KEY && process.env.BREVO_SENDER_EMAIL) {
+        return brevoService.sendVerificationCodeEmail(email, otp);
+    }
+
     const config = getSMTPConfig();
     const transporter = nodemailer.createTransport({
         host: config.host,

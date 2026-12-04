@@ -172,7 +172,9 @@ test('sends the OTP through configured SMTP', async () => {
         port: process.env.SMTP_PORT,
         user: process.env.SMTP_USER,
         password: process.env.SMTP_PASSWORD,
-        from: process.env.SMTP_FROM
+        from: process.env.SMTP_FROM,
+        brevoApiKey: process.env.BREVO_API_KEY,
+        brevoSenderEmail: process.env.BREVO_SENDER_EMAIL
     };
     const previousCreateTransport = nodemailer.createTransport;
 
@@ -182,6 +184,8 @@ test('sends the OTP through configured SMTP', async () => {
         process.env.SMTP_USER = 'user@example.test';
         process.env.SMTP_PASSWORD = 'test-password';
         process.env.SMTP_FROM = 'noreply@example.test';
+        delete process.env.BREVO_API_KEY;
+        delete process.env.BREVO_SENDER_EMAIL;
 
         nodemailer.createTransport = (config) => {
             assert.equal(config.host, 'smtp.example.test');
@@ -202,9 +206,63 @@ test('sends the OTP through configured SMTP', async () => {
         );
     } finally {
         Object.entries(previousConfig).forEach(([key, value]) => {
-            const environmentKey = `SMTP_${key.toUpperCase()}`;
+            const environmentKey = {
+                host: 'SMTP_HOST',
+                port: 'SMTP_PORT',
+                user: 'SMTP_USER',
+                password: 'SMTP_PASSWORD',
+                from: 'SMTP_FROM',
+                brevoApiKey: 'BREVO_API_KEY',
+                brevoSenderEmail: 'BREVO_SENDER_EMAIL'
+            }[key];
             if (value === undefined) delete process.env[environmentKey];
             else process.env[environmentKey] = value;
+        });
+
+        test('sends OTP through Brevo HTTP API when API credentials are configured', async () => {
+            const previousConfig = {
+                apiKey: process.env.BREVO_API_KEY,
+                senderEmail: process.env.BREVO_SENDER_EMAIL,
+                senderName: process.env.BREVO_SENDER_NAME
+            };
+            const previousFetch = global.fetch;
+
+            try {
+                process.env.BREVO_API_KEY = 'test-brevo-key';
+                process.env.BREVO_SENDER_EMAIL = 'verified@example.test';
+                process.env.BREVO_SENDER_NAME = 'LIGTAS Tests';
+
+                global.fetch = async (url, options) => {
+                    assert.equal(url, 'https://api.brevo.com/v3/smtp/email');
+                    assert.equal(options.headers['api-key'], 'test-brevo-key');
+
+                    const payload = JSON.parse(options.body);
+                    assert.deepEqual(payload.sender, {
+                        name: 'LIGTAS Tests',
+                        email: 'verified@example.test'
+                    });
+                    assert.deepEqual(payload.to, [{ email: 'recipient@example.test' }]);
+                    assert.match(payload.textContent, /123456/);
+
+                    return { ok: true, status: 201 };
+                };
+
+                await emailService.sendVerificationCode(
+                    'recipient@example.test',
+                    '123456'
+                );
+            } finally {
+                const mappings = {
+                    BREVO_API_KEY: previousConfig.apiKey,
+                    BREVO_SENDER_EMAIL: previousConfig.senderEmail,
+                    BREVO_SENDER_NAME: previousConfig.senderName
+                };
+                Object.entries(mappings).forEach(([key, value]) => {
+                    if (value === undefined) delete process.env[key];
+                    else process.env[key] = value;
+                });
+                global.fetch = previousFetch;
+            }
         });
 
         test('sends password reset email through the Brevo transactional API', async () => {

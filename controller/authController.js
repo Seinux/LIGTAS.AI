@@ -566,6 +566,23 @@ const resendOTP = async (req, res) => {
         } catch (error) {
             console.error('OTP resend delivery error:', error);
 
+            try {
+                const restored = await phoneVerificationModel
+                    .restoreOTPAfterDeliveryFailure(
+                        userId,
+                        otpHash,
+                        existingOTP
+                    );
+
+                if (!restored) {
+                    console.error(
+                        'OTP restore skipped because the verification record changed.'
+                    );
+                }
+            } catch (restoreError) {
+                console.error('OTP restore after delivery failure error:', restoreError);
+            }
+
             return res.status(502).json({
                 message: requestedChannel === 'email'
                     ? 'Could not send the verification code to your email. Check the email delivery configuration and try again after the resend cooldown.'

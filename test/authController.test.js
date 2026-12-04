@@ -130,6 +130,21 @@ const phoneVerificationModel = {
         record.delivery_channel = deliveryChannel;
         return { ...record };
     },
+    restoreOTPAfterDeliveryFailure: async (userId, failedOtpHash, previousOTP) => {
+        const record = state.verification;
+        if (!record
+            || String(record.user_id) !== String(userId)
+            || record.otp_hash !== failedOtpHash) {
+            return false;
+        }
+
+        record.otp_hash = previousOTP.otp_hash;
+        record.expires_at = previousOTP.expires_at;
+        record.attempts = previousOTP.attempts;
+        record.resend_count = previousOTP.resend_count;
+        record.delivery_channel = previousOTP.delivery_channel;
+        return true;
+    },
     setDeliveryChannel: async (userId, deliveryChannel) => {
         if (!state.verification
             || String(state.verification.user_id) !== String(userId)) {
@@ -412,6 +427,36 @@ test('allows choosing email for a resent OTP and verifies the email address', as
     assert.equal(verifyResponse.statusCode, 200);
     assert.equal(state.users.get('1').phone_verified, false);
     assert.equal(state.users.get('1').email_verified, true);
+});
+
+test('preserves the previous valid OTP when email delivery fails', async () => {
+    const registerRequest = makeRequest(registration);
+    await authController.register(registerRequest, makeResponse());
+    const originalOtp = state.sentCodes[0].otp;
+    const originalRecord = { ...state.verification };
+    state.verification.last_sent_at = new Date(Date.now() - 61000);
+    state.emailFailure = true;
+
+    const resendResponse = makeResponse();
+    await authController.resendOTP(
+        makeRequest({ channel: 'email' }, registerRequest.session),
+        resendResponse
+    );
+
+    assert.equal(resendResponse.statusCode, 502);
+    assert.equal(state.verification.otp_hash, originalRecord.otp_hash);
+    assert.equal(state.verification.delivery_channel, originalRecord.delivery_channel);
+    assert.equal(state.verification.resend_count, originalRecord.resend_count);
+    assert.ok(Date.now() - new Date(state.verification.last_sent_at).getTime() < 5000);
+
+    const verifyResponse = makeResponse();
+    await authController.verifyOTP(
+        makeRequest({ otp: originalOtp }, registerRequest.session),
+        verifyResponse
+    );
+
+    assert.equal(verifyResponse.statusCode, 200);
+    assert.equal(state.users.get('1').phone_verified, true);
 });
 
 test('rejects unknown OTP delivery channels', async () => {

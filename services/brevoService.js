@@ -1,12 +1,24 @@
-const getConfig = () => {
+const getSenderConfig = () => {
     const apiKey = process.env.BREVO_API_KEY;
     const senderEmail = process.env.BREVO_SENDER_EMAIL;
     const senderName = process.env.BREVO_SENDER_NAME || 'LIGTAS.AI';
+
+    if (!apiKey || !senderEmail) {
+        throw new Error(
+            'BREVO_API_KEY and BREVO_SENDER_EMAIL are required for Brevo email delivery.'
+        );
+    }
+
+    return { apiKey, senderEmail, senderName };
+};
+
+const getConfig = () => {
+    const senderConfig = getSenderConfig();
     const baseUrl = process.env.APP_BASE_URL;
 
-    if (!apiKey || !senderEmail || !baseUrl) {
+    if (!baseUrl) {
         throw new Error(
-            'BREVO_API_KEY, BREVO_SENDER_EMAIL, and APP_BASE_URL are required for password reset email.'
+            'APP_BASE_URL is required for password reset email.'
         );
     }
 
@@ -28,11 +40,40 @@ const getConfig = () => {
     }
 
     return {
-        apiKey,
-        senderEmail,
-        senderName,
+        ...senderConfig,
         baseUrl: parsedBaseUrl.origin
     };
+};
+
+const sendBrevoEmail = async (apiKey, payload) => {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+            'api-key': apiKey,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000)
+    });
+
+    if (!response.ok) {
+        throw new Error(`Brevo rejected the email (HTTP ${response.status}).`);
+    }
+};
+
+const sendVerificationCodeEmail = async (email, otp) => {
+    const config = getSenderConfig();
+
+    await sendBrevoEmail(config.apiKey, {
+        sender: {
+            name: config.senderName,
+            email: config.senderEmail
+        },
+        to: [{ email }],
+        subject: 'Your LIGTAS.AI verification code',
+        textContent: `Your LIGTAS.AI verification code is ${otp}. It expires in 5 minutes.`
+    });
 };
 
 const sendPasswordResetEmail = async (email, token) => {
@@ -57,25 +98,11 @@ const sendPasswordResetEmail = async (email, token) => {
 <p>This link expires in 30 minutes. If you did not request a reset, you can ignore this email.</p>`
     };
 
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-            'api-key': config.apiKey,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(10000)
-    });
-
-    if (!response.ok) {
-        throw new Error(
-            `Brevo rejected the password reset email (HTTP ${response.status}).`
-        );
-    }
+    await sendBrevoEmail(config.apiKey, payload);
 };
 
 module.exports = {
     getConfig,
+    sendVerificationCodeEmail,
     sendPasswordResetEmail
 };
