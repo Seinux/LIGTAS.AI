@@ -305,7 +305,7 @@ The smoke test checks the real PostgreSQL and browser/session integration that t
 
 ### Self-hosted driving routes
 
-The dashboard route planner uses the saved location as its default origin. The **Use my current location** button can instead use the browser's GPS permission. Search for a destination or use **Pick on map** to pin a point directly. Destination search and reverse place-name lookup use the app's existing geocoding endpoints; driving directions are requested only from the OSRM endpoint configured in `ROUTING_BASE_URL`, so no hosted routing API key is required. Search results may represent a town/city center rather than a precise street address, so check the map pin before relying on a route.
+The dashboard route planner requests the browser's current GPS location for the route origin; it does not use a saved location as a fallback. Use **Use my current location** to refresh the starting point, then search for a destination or use **Pick on map** to pin one. Alternative routes are ranked by a weighted score of verified community reports from the last 24 hours within 500 m of each route. A lower score means fewer or less severe nearby reports, not a guarantee of road safety; closures, live traffic, and passability are not checked. Destination search and reverse place-name lookup use the app's existing geocoding endpoints; driving directions are requested only from the OSRM endpoint configured in `ROUTING_BASE_URL`, so no hosted routing API key is required. Search results may represent a town/city center rather than a precise street address, so check the map pin before relying on a route.
 
 To run OSRM locally on Windows:
 

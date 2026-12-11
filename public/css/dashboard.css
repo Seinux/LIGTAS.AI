@@ -211,7 +211,7 @@ button {
 .route-option span {
   color: var(--muted);
   font-size: 12px;
-  white-space: nowrap;
+  line-height: 1.5;
 }
 
 .route-option.selected {

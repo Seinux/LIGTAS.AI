@@ -54,40 +54,6 @@ function setRouteOrigin(point, label) {
     updateRouteButton();
 }
 
-async function loadSavedOrigin() {
-    try {
-        const response = await fetch('/api/dashboard/location', {
-            credentials: 'same-origin'
-        });
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || 'Unable to load your saved location.');
-        }
-
-        if (!data.hasLocation || !data.location) {
-            routeOriginLabel.textContent =
-                'Choose a saved location or use your current location as the starting point.';
-            setRouteMessage('A starting location is required to plan a route.');
-            return;
-        }
-
-        const location = data.location;
-        setRouteOrigin({
-            latitude: Number(location.latitude),
-            longitude: Number(location.longitude)
-        }, [
-            location.barangay,
-            location.city,
-            location.province
-        ].filter(Boolean).join(', ') || 'your saved location');
-    } catch (error) {
-        console.error('Route origin error:', error);
-        routeOriginLabel.textContent = 'Could not load your saved starting location.';
-        setRouteMessage(error.message, 'error');
-    }
-}
-
 function handleDestinationSearch() {
     clearTimeout(destinationSearchTimer);
     const query = routeDestinationInput.value.trim();
@@ -180,27 +146,35 @@ function handleDestinationSearch() {
 }
 
 function useCurrentLocation() {
+    routeOrigin = null;
+    updateRouteButton();
+
     if (!navigator.geolocation) {
+        routeOriginLabel.textContent = 'A current GPS location is required to start a route.';
         setRouteMessage('This browser does not support current-location access.', 'error');
         return;
     }
 
     routeUseCurrentLocation.disabled = true;
+    routeOriginLabel.textContent = 'Getting your current GPS location for the route starting point…';
     setRouteMessage('Getting your current location…');
 
     navigator.geolocation.getCurrentPosition(
         (position) => {
             const { latitude, longitude } = position.coords;
             setRouteOrigin({ latitude, longitude }, 'your current GPS location');
-            setRouteMessage('Current location selected as the route starting point.');
+            setRouteMessage('Your current GPS location is the route starting point.');
             routeUseCurrentLocation.disabled = false;
         },
         (error) => {
             const message = error.code === error.PERMISSION_DENIED
-                ? 'Location permission was denied. Allow location access or use your saved location.'
+                ? 'Location permission was denied. Allow location access and retry to plan from where you are.'
                 : error.code === error.TIMEOUT
                     ? 'Getting your location timed out. Please try again.'
-                    : 'Your current location is unavailable. Use your saved location instead.';
+                    : 'Your current location is unavailable. Retry to use GPS; saved locations are not used as the route origin.';
+            routeOrigin = null;
+            routeOriginLabel.textContent = 'A current GPS location is required to start a route.';
+            updateRouteButton();
             setRouteMessage(message, 'error');
             routeUseCurrentLocation.disabled = false;
         },
@@ -252,7 +226,7 @@ async function selectRoute(index) {
         setRouteMessage('Route found, but the map did not finish loading. Try selecting the route again.', 'error');
     } else {
         setRouteMessage(
-            `Showing route ${index + 1} of ${routeOptions.length}. Closures, live traffic, and passability are not checked; follow posted signs.`
+            `Showing route ${index + 1} of ${routeOptions.length}, ranked using verified reports from the last 24 hours within 500 m. Closures, live traffic, and passability are not checked; follow posted signs.`
         );
     }
 }
@@ -269,9 +243,14 @@ function renderRoutes(routes) {
         button.setAttribute('aria-pressed', 'false');
 
         const title = document.createElement('strong');
-        title.textContent = `Route ${index + 1}`;
+        title.textContent = index === 0
+            ? `Route ${index + 1} · Lowest report score`
+            : `Route ${index + 1}`;
         const details = document.createElement('span');
-        details.textContent = `${formatDistance(route.distanceMeters)} · ${formatDuration(route.durationSeconds)}`;
+        const reportSummary = route.incidentCount
+            ? `${route.incidentCount} verified report${route.incidentCount === 1 ? '' : 's'} within 500 m`
+            : 'No current verified reports within 500 m';
+        details.textContent = `${formatDistance(route.distanceMeters)} · ${formatDuration(route.durationSeconds)} · Report severity score: ${route.severityScore} · ${reportSummary}`;
         button.append(title, details);
         button.addEventListener('click', () => selectRoute(index));
         routeResults.appendChild(button);
@@ -406,7 +385,7 @@ routeForm.addEventListener('submit', async (event) => {
 
         renderRoutes(data.routes);
         setRouteMessage(
-            `${data.routes.length} driving route${data.routes.length === 1 ? '' : 's'} found. Select one to show it on the map.`
+            `${data.routes.length} driving route${data.routes.length === 1 ? '' : 's'} found, ranked from lowest report severity score. Scores use verified reports from the last 24 hours within 500 m of a route; they do not check closures, live traffic, or actual passability.`
         );
         selectRoute(0);
     } catch (error) {
@@ -422,4 +401,5 @@ routeForm.addEventListener('submit', async (event) => {
     }
 });
 
-loadSavedOrigin();
+routeOriginLabel.textContent = 'Getting your current GPS location for the route starting point…';
+useCurrentLocation();

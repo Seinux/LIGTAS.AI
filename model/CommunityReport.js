@@ -115,6 +115,29 @@ class CommunityReport {
         return result.rows;
     }
 
+    static async findVerifiedWithinBounds(bounds) {
+        const query = `
+            SELECT
+                severity,
+                latitude,
+                longitude
+            FROM community_reports
+            WHERE status = 'verified'
+            AND created_at >= NOW() - INTERVAL '24 hours'
+            AND latitude BETWEEN $1 AND $2
+            AND longitude BETWEEN $3 AND $4
+        `;
+
+        const result = await pool.query(query, [
+            bounds.minLatitude,
+            bounds.maxLatitude,
+            bounds.minLongitude,
+            bounds.maxLongitude
+        ]);
+
+        return result.rows;
+    }
+
     static async findPending(limit, offset) {
         const [reportsResult, countResult] = await Promise.all([
             pool.query(`

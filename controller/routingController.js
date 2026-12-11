@@ -1,3 +1,6 @@
+const CommunityReport = require('../model/CommunityReport');
+const { getRouteBounds, scoreRoutes } = require('../utils/routeSafety');
+
 const isValidCoordinate = (value, min, max) => (
     typeof value === 'number'
     && Number.isFinite(value)
@@ -95,6 +98,11 @@ const getRoutes = async (req, res) => {
                 && route.geometry?.type === 'LineString'
                 && Array.isArray(route.geometry.coordinates)
                 && route.geometry.coordinates.length >= 2
+                && route.geometry.coordinates.every((coordinate) => (
+                    Array.isArray(coordinate)
+                    && isValidCoordinate(coordinate[0], -180, 180)
+                    && isValidCoordinate(coordinate[1], -90, 90)
+                ))
             ))
             .map((route) => ({
                 distanceMeters: route.distance,
@@ -106,7 +114,25 @@ const getRoutes = async (req, res) => {
             throw new Error('Routing service returned no usable route geometry.');
         }
 
-        return res.status(200).json({ routes });
+        let reports;
+
+        try {
+            reports = await CommunityReport.findVerifiedWithinBounds(
+                getRouteBounds(routes)
+            );
+        } catch (error) {
+            console.error('Route safety report lookup error:', error.message);
+
+            return res.status(503).json({
+                message: 'Could not check current verified incident reports, so routes cannot be safety-ranked. Please try again later.'
+            });
+        }
+
+        return res.status(200).json({
+            routes: scoreRoutes(routes, reports),
+            reportWindowHours: 24,
+            reportProximityMeters: 500
+        });
     } catch (error) {
         console.error('Routing request error:', error.message);
 
