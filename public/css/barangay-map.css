@@ -453,12 +453,44 @@
 
 .report-popup {
     min-width: 180px;
-    color: #1f2937;
+    color: #f2f4f7;
+}
+
+.report-popup strong {
+    display: block;
+    margin-bottom: 8px;
+    color: #f8fafc;
+    font-size: 14px;
 }
 
 .report-popup p {
     margin: 7px 0;
+    color: #cbd5e1;
     font-size: 12px;
+}
+
+.maplibregl-popup:has(.report-popup) .maplibregl-popup-content {
+    padding: 16px;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    background: #1a1d21;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.maplibregl-popup-anchor-bottom:has(.report-popup) .maplibregl-popup-tip {
+    border-top-color: #1a1d21;
+}
+
+.maplibregl-popup-anchor-top:has(.report-popup) .maplibregl-popup-tip {
+    border-bottom-color: #1a1d21;
+}
+
+.maplibregl-popup-anchor-left:has(.report-popup) .maplibregl-popup-tip {
+    border-right-color: #1a1d21;
+}
+
+.maplibregl-popup-anchor-right:has(.report-popup) .maplibregl-popup-tip {
+    border-left-color: #1a1d21;
 }
 
 .incident-location-popup {

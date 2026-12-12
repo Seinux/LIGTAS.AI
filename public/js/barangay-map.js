@@ -837,6 +837,7 @@ function displayCommunityReports(reports) {
             `0 0 0 5px ${severityStyle.shadow}`;
 
         const popupContent = document.createElement('div');
+        popupContent.className = 'report-popup';
 
         const title = document.createElement('strong');
         title.textContent = report.title;
