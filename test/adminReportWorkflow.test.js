@@ -119,7 +119,13 @@ test('requires a valid rejection reason and forwards valid review decisions', as
     );
 
     assert.equal(validResponse.statusCode, 200);
-    assert.deepEqual(reviewCall, ['15', '7', 'rejected', 'Duplicate report']);
+    assert.deepEqual(reviewCall, [
+        '15',
+        '7',
+        'rejected',
+        'Duplicate report',
+        5
+    ]);
 });
 
 test('reports when another reviewer already decided the report', async () => {

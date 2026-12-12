@@ -1,6 +1,5 @@
 
 const CommunityReport = require('../model/CommunityReport');
-const pool = require('../config/database');
 
 // ==========================================
 // CREATE INCIDENT REPORT
@@ -18,6 +17,8 @@ const createReport = async (req, res) => {
             latitude,
             longitude,
             address,
+            barangay,
+            city,
             observed_at
         } = req.body;
 
@@ -99,6 +100,21 @@ const createReport = async (req, res) => {
             });
         }
 
+        for (const [field, value] of Object.entries({
+            barangay,
+            city
+        })) {
+            if (
+                value !== undefined
+                && value !== null
+                && (typeof value !== 'string' || value.trim().length > 150)
+            ) {
+                return res.status(400).json({
+                    error: `Invalid ${field} value.`
+                });
+            }
+        }
+
         // --------------------------------------
         // VALIDATE COORDINATES
         // --------------------------------------
@@ -120,26 +136,12 @@ const createReport = async (req, res) => {
         }
 
         // --------------------------------------
-        // GET USER LOCATION ID
-        // --------------------------------------
-
-        const locationResult = await pool.query(
-            `SELECT id
-             FROM user_location_preferences
-             WHERE user_id = $1
-             LIMIT 1`,
-            [userId]
-        );
-
-        const locationId = null;
-
-        // --------------------------------------
         // CREATE REPORT
         // --------------------------------------
 
         const report = await CommunityReport.create({
             user_id: userId,
-            location_id: locationId,
+            location_id: null,
             report_type,
             title: title.trim(),
             description: description.trim(),
@@ -148,6 +150,12 @@ const createReport = async (req, res) => {
             longitude: lon,
             address: typeof address === 'string'
                 ? address.trim().slice(0, 500)
+                : null,
+            barangay: typeof barangay === 'string'
+                ? barangay.trim().slice(0, 150) || null
+                : null,
+            city: typeof city === 'string'
+                ? city.trim().slice(0, 150) || null
                 : null,
             observed_at: observed_at || null
         });

@@ -1,4 +1,5 @@
 const CommunityReport = require('../model/CommunityReport');
+const ADMIN_REPORT_RADIUS_KM = 5;
 
 const getPendingReports = async (req, res) => {
     const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
@@ -12,7 +13,12 @@ const getPendingReports = async (req, res) => {
     }
 
     try {
-        const result = await CommunityReport.findPending(limit, offset);
+        const result = await CommunityReport.findPending(
+            limit,
+            offset,
+            req.session.userId,
+            ADMIN_REPORT_RADIUS_KM
+        );
         return res.status(200).json(result);
     } catch (error) {
         console.error('Get pending reports error:', error);
@@ -57,7 +63,8 @@ const reviewReport = async (req, res) => {
             reportId,
             req.session.userId,
             decision,
-            reviewReason
+            reviewReason,
+            ADMIN_REPORT_RADIUS_KM
         );
 
         if (!report) {

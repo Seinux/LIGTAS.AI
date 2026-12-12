@@ -132,7 +132,9 @@ if (reportForm) {
 
             latitude: selectedLocation.latitude,
             longitude: selectedLocation.longitude,
-            address: selectedLocation.address
+            address: selectedLocation.address,
+            barangay: selectedLocation.barangay,
+            city: selectedLocation.city
         };
 
         try {

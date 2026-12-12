@@ -19,13 +19,15 @@ class CommunityReport {
                 latitude,
                 longitude,
                 address,
+                barangay,
+                city,
                 status,
                 observed_at
             )
             VALUES (
                 $1, $2, $3, $4, $5,
-                $6, $7, $8, $9, 'pending',
-                COALESCE($10, NOW())
+                $6, $7, $8, $9, $10, $11, 'pending',
+                COALESCE($12, NOW())
             )
             RETURNING
                 id,
@@ -38,6 +40,8 @@ class CommunityReport {
                 latitude,
                 longitude,
                 address,
+                barangay,
+                city,
                 status,
                 observed_at,
                 created_at
@@ -53,6 +57,8 @@ class CommunityReport {
             report.latitude,
             report.longitude,
             report.address,
+            report.barangay || null,
+            report.city || null,
             report.observed_at || null
         ];
 
@@ -138,9 +144,37 @@ class CommunityReport {
         return result.rows;
     }
 
-    static async findPending(limit, offset) {
+    static async findPending(limit, offset, adminUserId, radiusKm = 5) {
+        const adminAreaFilter = `
+            (
+                report.barangay IS NOT NULL
+                AND report.city IS NOT NULL
+                AND admin_location.barangay IS NOT NULL
+                AND admin_location.city IS NOT NULL
+                AND LOWER(BTRIM(report.barangay)) = LOWER(BTRIM(admin_location.barangay))
+                AND LOWER(BTRIM(report.city)) = LOWER(BTRIM(admin_location.city))
+            )
+            OR (
+                (report.barangay IS NULL OR report.city IS NULL)
+                AND 6371 * ACOS(
+                    LEAST(1, GREATEST(-1,
+                        COS(RADIANS(admin_location.latitude))
+                        * COS(RADIANS(report.latitude))
+                        * COS(RADIANS(report.longitude) - RADIANS(admin_location.longitude))
+                        + SIN(RADIANS(admin_location.latitude))
+                        * SIN(RADIANS(report.latitude))
+                    ))
+                ) <= $4
+            )
+        `;
+
         const [reportsResult, countResult] = await Promise.all([
             pool.query(`
+            WITH admin_location AS (
+                SELECT barangay, city, latitude, longitude
+                FROM user_location_preferences
+                WHERE user_id = $3
+            )
             SELECT
                 report.id,
                 report.user_id,
@@ -151,12 +185,16 @@ class CommunityReport {
                 report.latitude,
                 report.longitude,
                 report.address,
+                report.barangay,
+                report.city,
                 report.observed_at,
                 report.created_at,
                 users.username AS reporter_username
             FROM community_reports AS report
             JOIN users ON users.id = report.user_id
+            CROSS JOIN admin_location
             WHERE report.status = 'pending'
+            AND (${adminAreaFilter})
             ORDER BY
                 CASE report.severity
                     WHEN 'critical' THEN 0
@@ -166,11 +204,19 @@ class CommunityReport {
                 END,
                 report.created_at ASC
             LIMIT $1 OFFSET $2
-            `, [limit, offset]),
+            `, [limit, offset, adminUserId, radiusKm]),
             pool.query(
-                `SELECT COUNT(*) AS total
-                 FROM community_reports
-                 WHERE status = 'pending'`
+                `WITH admin_location AS (
+                    SELECT barangay, city, latitude, longitude
+                    FROM user_location_preferences
+                    WHERE user_id = $1
+                )
+                SELECT COUNT(*) AS total
+                FROM community_reports AS report
+                CROSS JOIN admin_location
+                WHERE report.status = 'pending'
+                AND (${adminAreaFilter.replace(/\$4/g, '$2')})`,
+                [adminUserId, radiusKm]
             )
         ]);
 
@@ -213,18 +259,52 @@ class CommunityReport {
         return result.rows;
     }
 
-    static async reviewPending(reportId, reviewerId, decision, reason) {
+    static async reviewPending(
+        reportId,
+        reviewerId,
+        decision,
+        reason,
+        radiusKm = 5
+    ) {
         const client = await pool.connect();
 
         try {
             await client.query('BEGIN');
 
             const reportResult = await client.query(
-                `UPDATE community_reports
+                `UPDATE community_reports AS report
                  SET status = $2
-                 WHERE id = $1 AND status = 'pending'
+                 WHERE id = $1
+                 AND status = 'pending'
+                 AND EXISTS (
+                    SELECT 1
+                    FROM user_location_preferences AS admin_location
+                    WHERE admin_location.user_id = $3
+                    AND (
+                        (
+                            report.barangay IS NOT NULL
+                            AND report.city IS NOT NULL
+                            AND admin_location.barangay IS NOT NULL
+                            AND admin_location.city IS NOT NULL
+                            AND LOWER(BTRIM(report.barangay)) = LOWER(BTRIM(admin_location.barangay))
+                            AND LOWER(BTRIM(report.city)) = LOWER(BTRIM(admin_location.city))
+                        )
+                        OR (
+                            (report.barangay IS NULL OR report.city IS NULL)
+                            AND 6371 * ACOS(
+                                LEAST(1, GREATEST(-1,
+                                    COS(RADIANS(admin_location.latitude))
+                                    * COS(RADIANS(report.latitude))
+                                    * COS(RADIANS(report.longitude) - RADIANS(admin_location.longitude))
+                                    + SIN(RADIANS(admin_location.latitude))
+                                    * SIN(RADIANS(report.latitude))
+                                ))
+                            ) <= $4
+                        )
+                    )
+                 )
                  RETURNING id, status`,
-                [reportId, decision]
+                [reportId, decision, reviewerId, radiusKm]
             );
 
             if (!reportResult.rowCount) {

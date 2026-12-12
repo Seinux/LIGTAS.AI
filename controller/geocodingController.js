@@ -9,17 +9,20 @@ const searchLocations = async (req, res) => {
             });
         }
 
-        const url = new URL(
-            'https://geocoding-api.open-meteo.com/v1/search'
-        );
+        const url = new URL('https://nominatim.openstreetmap.org/search');
 
-        url.searchParams.set('name', q.trim());
-        url.searchParams.set('count', '10');
-        url.searchParams.set('language', 'en');
-        url.searchParams.set('format', 'json');
-        url.searchParams.set('countryCode', 'PH');
+        url.searchParams.set('q', q.trim());
+        url.searchParams.set('format', 'jsonv2');
+        url.searchParams.set('addressdetails', '1');
+        url.searchParams.set('countrycodes', 'ph');
+        url.searchParams.set('limit', '10');
 
-        const response = await fetch(url);
+        const response = await fetch(url, {
+            headers: {
+                Accept: 'application/json',
+                'User-Agent': 'LIGTAS.AI/1.0 (location lookup)'
+            }
+        });
 
         if (!response.ok) {
             throw new Error('Geocoding service unavailable.');
@@ -27,18 +30,40 @@ const searchLocations = async (req, res) => {
 
         const data = await response.json();
 
-        const locations = (data.results || []).map(location => ({
-            name: location.name,
-            barangay: null,
-            city: location.admin2 || location.name,
-            province: location.admin1 || null,
-            region: null,
-            country: location.country,
-            countryCode: location.country_code,
-            latitude: location.latitude,
-            longitude: location.longitude,
-            timezone: location.timezone
-        }));
+        const locations = (Array.isArray(data) ? data : []).map(location => {
+            const address = location.address || {};
+
+            return {
+                name: location.name
+                    || address.suburb
+                    || address.village
+                    || address.neighbourhood
+                    || address.city
+                    || address.town
+                    || 'Location',
+                barangay: address.suburb
+                    || address.village
+                    || address.neighbourhood
+                    || address.quarter
+                    || null,
+                city: address.city
+                    || address.town
+                    || address.municipality
+                    || address.county
+                    || null,
+                province: address.province
+                    || address.state
+                    || null,
+                region: address.region
+                    || address.state_district
+                    || null,
+                country: address.country || 'Philippines',
+                countryCode: (address.country_code || 'ph').toUpperCase(),
+                latitude: Number(location.lat),
+                longitude: Number(location.lon),
+                timezone: null
+            };
+        });
 
         return res.status(200).json({
             locations

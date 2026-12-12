@@ -169,6 +169,8 @@ CREATE TABLE community_reports (
     latitude DOUBLE PRECISION NOT NULL,
     longitude DOUBLE PRECISION NOT NULL,
     address VARCHAR(500),
+    barangay VARCHAR(150),
+    city VARCHAR(150),
     status VARCHAR(20) NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'verified', 'rejected')),
     observed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -266,6 +268,12 @@ Relationships and behavior:
   psql -U postgres -d ligtas_ai -f migrations/20261204_report_review.sql
   ```
 
+  Then apply the admin-area migration once:
+
+  ```sh
+  psql -U postgres -d ligtas_ai -f migrations/20261212_admin_report_area.sql
+  ```
+
   Register the account that will administer reviews, then promote it manually in PostgreSQL (replace the email with that account's address):
 
   ```sql
@@ -349,6 +357,7 @@ The base map tiles and the existing destination place search still use their cur
 | `controller/adminReportController.js` and `route/adminReportRoutes.js` | Admin-only pending report queue and review actions |
 | `middleware/requireAdmin.js` | Database-backed admin role enforcement |
 | `migrations/20261204_report_review.sql` | Adds admin roles and report-review audit storage to an existing database |
+| `migrations/20261212_admin_report_area.sql` | Adds barangay and city fields used to restrict admin report reviews |
 | `controller/authController.js` | Registration, login, OTP verification/resend, password reset, and logout logic |
 | `controller/locationController.js` | Default-location retrieval, save, and delete endpoints |
 | `controller/reportController.js` | Community incident creation, nearby reports, and submitter status |
