@@ -469,7 +469,7 @@
     font-size: 12px;
 }
 
-.maplibregl-popup:has(.report-popup) .maplibregl-popup-content {
+.report-popup-shell .maplibregl-popup-content {
     padding: 16px;
     border: 1px solid #334155;
     border-radius: 10px;
@@ -477,20 +477,24 @@
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
 }
 
-.maplibregl-popup-anchor-bottom:has(.report-popup) .maplibregl-popup-tip {
+.report-popup-shell.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
     border-top-color: #1a1d21;
 }
 
-.maplibregl-popup-anchor-top:has(.report-popup) .maplibregl-popup-tip {
+.report-popup-shell.maplibregl-popup-anchor-top .maplibregl-popup-tip {
     border-bottom-color: #1a1d21;
 }
 
-.maplibregl-popup-anchor-left:has(.report-popup) .maplibregl-popup-tip {
+.report-popup-shell.maplibregl-popup-anchor-left .maplibregl-popup-tip {
     border-right-color: #1a1d21;
 }
 
-.maplibregl-popup-anchor-right:has(.report-popup) .maplibregl-popup-tip {
+.report-popup-shell.maplibregl-popup-anchor-right .maplibregl-popup-tip {
     border-left-color: #1a1d21;
+}
+
+.report-popup-shell .maplibregl-popup-close-button {
+    color: #cbd5e1;
 }
 
 .incident-location-popup {

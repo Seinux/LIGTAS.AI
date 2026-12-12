@@ -867,7 +867,10 @@ function displayCommunityReports(reports) {
         })
             .setLngLat([longitude, latitude])
             .setPopup(
-                new maplibregl.Popup({ offset: 25 })
+                new maplibregl.Popup({
+                    offset: 25,
+                    className: 'report-popup-shell'
+                })
                     .setDOMContent(popupContent)
             )
             .addTo(barangayMap);
