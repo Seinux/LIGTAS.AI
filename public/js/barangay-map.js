@@ -150,7 +150,7 @@ if (reportForm) {
                 body: JSON.stringify(reportData)
             });
 
-            await response.json();
+            const data = await response.json();
 
             if (!response.ok) {
                 throw new Error(
